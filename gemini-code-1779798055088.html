@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sonic Elements: Vertical Reaction Tower</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            background: #050508;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+        #hud {
+            display: flex;
+            gap: 20px;
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            font-family: monospace;
+            background: rgba(0,0,0,0.85);
+            padding: 12px 25px;
+            border-radius: 6px;
+            border: 2px solid #00d2ff;
+            box-shadow: 0 0 15px rgba(0, 210, 255, 0.2);
+            position: relative;
+        }
+        #btnReset {
+            background: #ff3333;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 14px;
+            border-radius: 4px;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(255, 51, 51, 0.4);
+            transition: background 0.2s, transform 0.1s;
+        }
+        #btnReset:hover {
+            background: #ff5555;
+            transform: scale(1.05);
+        }
+        #btnReset:active {
+            transform: scale(0.95);
+        }
+        #gameCanvas {
+            border: 4px solid #1e293b;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.7);
+            border-radius: 6px;
+        }
+        #instructions {
+            margin-top: 10px;
+            font-size: 13px;
+            color: #94a3b8;
+            text-align: center;
+            line-height: 1.6;
+            max-width: 750px;
+        }
+        #credits {
+            margin-top: 15px;
+            font-size: 14px;
+            font-weight: bold;
+            color: #00ff88;
+            font-family: monospace;
+            letter-spacing: 1px;
+            text-shadow: 0 0 8px rgba(0, 255, 136, 0.4);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <div class="hud-item">NÍVEL: <span id="levelText" style="color: #ffff00;">1 / 7</span></div>
+        <div class="hud-item">ELEMENTO: <span id="elementName" style="color: #00aaff;">H (Hidrogênio)</span></div>
+        <div class="hud-item">Z (PRÓTONS): <span id="protonsScore" style="color: #33ff33;">1</span></div>
+        <div class="hud-item">STATUS: <span id="statusText" style="color: #00ff88;">ESCALANDO</span></div>
+        <button id="btnReset" onclick="resetGame()">REINICIAR</button>
+    </div>
+
+    <canvas id="gameCanvas" width="600" height="500"></canvas>
+
+    <div id="instructions">
+        <strong>Controles:</strong> Setas Direita/Esquerda: Mover | Seta Cima ou Espaço: Pulo<br>
+        <span style="color: #00ffff;">⚡ <strong>Ataque:</strong> Use o Pulo Duplo no ar para disparar e destruir as fissões radioativas!</span><br>
+        <span style="color: #ffff00;">🔄 Se quiser tentar de novo com um mapa reformulado, basta clicar em <strong>REINICIAR</strong>.</span>
+    </div>
+
+    <div id="credits">
+        Desenvolvido por: Professor Rodrigo Venício (@digodot)
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const elementNameEl = document.getElementById('elementName');
+        const protonsScoreEl = document.getElementById('protonsScore');
+        const statusTextEl = document.getElementById('statusText');
+        const levelTextEl = document.getElementById('levelText');
+
+        const symbols50 = [
+            "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne",
+            "Na", "Mg", "Al", "Si", "P", "S", "Cl", "Ar", "K", "Ca",
+            "Sc", "Ti", "V", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn",
+            "Ga", "Ge", "As", "Se", "Br", "Kr", "Rb", "Sr", "Y", "Zr",
+            "Nb", "Mo", "Tc", "Ru", "Rh", "Pd", "Ag", "Cd", "In", "Sn"
+        ];
+        const names50 = [
+            "Hidrogênio", "Hélio", "Lítio", "Berílio", "Boro", "Carbono", "Nitrogênio", "Oxigênio", "Flúor", "Neônio",
+            "Sódio", "Magnésio", "Alumínio", "Silício", "Fósforo", "Enxofre", "Cloro", "Argônio", "Potássio", "Cálcio",
+            "Escândio", "Titânio", "Vanádio", "Crômio", "Manganês", "Ferro", "Cobalto", "Níquel", "Cobre", "Zinco",
+            "Gálio", "Germânio", "Arsênio", "Selênio", "Bromo", "Criptônio", "Rubídio", "Estrôncio", "Ítrio", "Zircônio",
+            "Nióbio", "Molibidênio", "Tecnécio", "Rutênio", "Ródio", "Paládio", "Prata", "Cádmio", "Índio", "Estanho"
+        ];
+
+        let currentAtomicNumber = 1;
+        let currentLevel = 1;
+        let gameFinished = false;
+
+        const WORLD_WIDTH = 600;
+        const LEVEL_HEIGHT = 800; 
+        const WORLD_HEIGHT = LEVEL_HEIGHT * 7; 
+
+        const levelGradients = {
+            1: ["#1e1b4b", "#0f172a"], 
+            2: ["#311042", "#1e1b4b"], 
+            3: ["#4c0519", "#311042"], 
+            4: ["#064e3b", "#0f172a"], 
+            5: ["#1e3a8a", "#064e3b"], 
+            6: ["#111827", "#1e3a8a"], 
+            7: ["#020617", "#111827"]  
+        };
+
+        const player = {
+            x: 300,
+            y: WORLD_HEIGHT - 60,
+            radius: 16,
+            vx: 0,
+            vy: 0,
+            speed: 0.7,
+            maxSpeed: 7,
+            friction: 0.88,
+            baseGravity: 0.38, 
+            jumpForce: -11,
+            grounded: false,
+            rotation: 0,
+            canDoubleJump: true,  
+            isDischarging: false,  
+            dischargeTimer: 0
+        };
+
+        let platforms = [];
+        let collectibles = [];
+        let hazards = [];
+        let particles = [];
+        const keys = {};
+
+        // Função responsável por construir ou reconstruir o cenário do zero
+        function generateMap() {
+            platforms = [{ x: 0, y: WORLD_HEIGHT - 20, width: WORLD_WIDTH, height: 20 }];
+            collectibles = [];
+            hazards = [];
+            particles = [];
+
+            for (let h = WORLD_HEIGHT - 90; h > 50; h -= 90) {
+                let width = Math.max(80, 170 - ((WORLD_HEIGHT - h) / 45)); 
+                let x = Math.random() * (WORLD_WIDTH - width);
+                platforms.push({ x: x, y: h, width: width, height: 15 });
+            }
+
+            for (let i = 1; i < platforms.length; i++) {
+                let plat = platforms[i];
+                collectibles.push({
+                    x: plat.x + 20 + Math.random() * (plat.width - 40),
+                    y: plat.y - 20,
+                    type: 'proton',
+                    radius: 7,
+                    active: true
+                });
+            }
+
+            for (let i = 3; i < platforms.length; i += 3) {
+                let plat = platforms[i];
+                hazards.push({
+                    x: plat.x + Math.random() * plat.width,
+                    y: plat.y - 22,
+                    radius: 14,
+                    pulse: Math.random() * 10,
+                    speed: (Math.random() > 0.5 ? 1 : -1) * 0.9, 
+                    minX: plat.x,
+                    maxX: plat.x + plat.width,
+                    active: true 
+                });
+            }
+        }
+
+        // Função do Botão de Reiniciar
+        function resetGame() {
+            currentAtomicNumber = 1;
+            currentLevel = 1;
+            gameFinished = false;
+
+            player.x = 300;
+            player.y = WORLD_HEIGHT - 60;
+            player.vx = 0;
+            player.vy = 0;
+            player.grounded = false;
+            player.canDoubleJump = true;
+            player.isDischarging = false;
+            player.dischargeTimer = 0;
+
+            statusTextEl.innerText = "ESCALANDO";
+            statusTextEl.style.color = "#00ff88";
+
+            updateElementHUD();
+            generateMap();
+        }
+
+        window.addEventListener('keydown', e => {
+            if (gameFinished) return;
+            
+            if (e.code === 'Space' || e.code === 'ArrowUp') {
+                if (player.grounded) {
+                    player.vy = player.jumpForce;
+                    player.grounded = false;
+                    player.canDoubleJump = true;
+                    createParticles(player.x, player.y + 10, '#00d2ff', 6);
+                } else if (player.canDoubleJump) {
+                    player.vy = player.jumpForce * 0.95;
+                    player.canDoubleJump = false;
+                    player.isDischarging = true;
+                    player.dischargeTimer = 20; 
+                    
+                    statusTextEl.innerText = "DISPARO DE ELÉTRONS!";
+                    statusTextEl.style.color = "#00ffff";
+                    
+                    createParticles(player.x, player.y, '#00ffff', 25);
+                }
+            }
+            keys[e.code] = true;
+        });
+        window.addEventListener('keyup', e => keys[e.code] = false);
+
+        function createParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    radius: Math.random() * 4 + 1,
+                    color: color, alpha: 1
+                });
+            }
+        }
+
+        function getElementColor(atomicNumber) {
+            let hue = (atomicNumber * 8) % 360;
+            return `hsl(${hue}, 90%, 55%)`;
+        }
+
+        function updateElementHUD() {
+            let index = Math.min(49, currentAtomicNumber - 1);
+            elementNameEl.innerText = `${symbols50[index]} (${names50[index]})`;
+            elementNameEl.style.color = getElementColor(currentAtomicNumber);
+            protonsScoreEl.innerText = currentAtomicNumber;
+        }
+
+        function update() {
+            if (gameFinished) return;
+
+            let heightProgress = WORLD_HEIGHT - player.y;
+            currentLevel = Math.min(7, Math.floor(heightProgress / LEVEL_HEIGHT) + 1);
+            levelTextEl.innerText = `${currentLevel} / 7`;
+
+            let dynamicGravity = player.baseGravity + (currentLevel * 0.015);
+
+            if (keys['ArrowRight']) {
+                if (player.vx < player.maxSpeed) player.vx += player.speed;
+            } else if (keys['ArrowLeft']) {
+                if (player.vx > -player.maxSpeed) player.vx -= player.speed;
+            } else {
+                player.vx *= player.friction;
+            }
+
+            player.vy += dynamicGravity;
+            player.x += player.vx;
+            player.y += player.vy;
+            player.rotation += player.vx * 0.05;
+
+            if (player.isDischarging) {
+                player.dischargeTimer--;
+                if (player.dischargeTimer <= 0) player.isDischarging = false;
+            }
+
+            if (player.x - player.radius < 0) { player.x = player.radius; player.vx *= -0.5; }
+            if (player.x + player.radius > WORLD_WIDTH) { player.x = WORLD_WIDTH - player.radius; player.vx *= -0.5; }
+
+            if (player.y > WORLD_HEIGHT) {
+                if (currentLevel >= 4) {
+                    player.y = WORLD_HEIGHT - (3 * LEVEL_HEIGHT) + 200; 
+                    player.x = 300;
+                    player.vy = 0; player.vx = 0;
+                    player.canDoubleJump = true;
+                    statusTextEl.innerText = "ESTABILIZADO NO NÍVEL 3";
+                    statusTextEl.style.color = "#ffff00";
+                } else {
+                    player.y = WORLD_HEIGHT - 100;
+                    player.vy = 0; player.vx = 0;
+                    player.canDoubleJump = true;
+                    statusTextEl.innerText = "REINICIANDO ESCALADA";
+                    statusTextEl.style.color = "#ff3333";
+                }
+            }
+
+            player.grounded = false;
+            platforms.forEach(plat => {
+                if (player.x + player.radius > plat.x &&
+                    player.x - player.radius < plat.x + plat.width &&
+                    player.y + player.radius > plat.y &&
+                    player.y - player.radius < plat.y + plat.height) {
+                    if (player.vy > 0 && player.y < plat.y + 8) {
+                        player.y = plat.y - player.radius;
+                        player.vy = 0;
+                        player.grounded = true;
+                        player.canDoubleJump = true; 
+                    }
+                }
+            });
+
+            collectibles.forEach(item => {
+                if (!item.active) return;
+                let dx = player.x - item.x;
+                let dy = player.y - item.y;
+                if (Math.sqrt(dx*dx + dy*dy) < player.radius + item.radius) {
+                    item.active = false;
+                    createParticles(item.x, item.y, '#33ff33', 15);
+                    if (currentAtomicNumber < 50) {
+                        currentAtomicNumber++;
+                        updateElementHUD();
+                    }
+                }
+            });
+
+            hazards.forEach(hz => {
+                if (!hz.active) return;
+                hz.pulse += 0.05;
+
+                if (currentLevel >= 3) {
+                    hz.x += hz.speed * (1 + currentLevel * 0.15); 
+                    if (hz.x < hz.minX || hz.x > hz.maxX) hz.speed = -hz.speed;
+                }
+
+                let dx = player.x - hz.x;
+                let dy = player.y - hz.y;
+                let distance = Math.sqrt(dx*dx + dy*dy);
+
+                if (distance < player.radius + hz.radius) {
+                    if (player.isDischarging) {
+                        hz.active = false;
+                        createParticles(hz.x, hz.y, '#ffaa00', 30); 
+                        statusTextEl.innerText = "NÚCLEO ANIQUILADO!";
+                        statusTextEl.style.color = "#00ffff";
+                        player.vy = -6; 
+                    } 
+                    else {
+                        player.vy = 5; 
+                        player.vx = (player.x > hz.x ? 4 : -4);
+                        createParticles(hz.x, hz.y, '#ff3333', 25);
+                        
+                        if (currentAtomicNumber > 1) {
+                            currentAtomicNumber -= Math.min(currentAtomicNumber - 1, 2);
+                            updateElementHUD();
+                            statusTextEl.innerText = "FISSÃO DETECTADA!";
+                            statusTextEl.style.color = "#ff3333";
+                        }
+                    }
+                }
+            });
+
+            if (player.y < 80) {
+                gameFinished = true;
+                statusTextEl.innerText = "Sn ALCANÇADO! VITÓRIA!";
+                statusTextEl.style.color = "#00ff88";
+            }
+
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.alpha -= 0.02;
+                if (p.alpha <= 0) particles.splice(i, 1);
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            let cameraY = player.y - canvas.height / 2;
+            if (cameraY < 0) cameraY = 0;
+            if (cameraY > WORLD_HEIGHT - canvas.height) cameraY = WORLD_HEIGHT - canvas.height;
+
+            let currentColors = levelGradients[currentLevel] || ["#020617", "#111827"];
+            let bgGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            bgGradient.addColorStop(0, currentColors[0]);
+            bgGradient.addColorStop(1, currentColors[1]);
+            ctx.fillStyle = bgGradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.translate(0, -cameraY);
+
+            for (let l = 1; l <= 7; l++) {
+                let lineY = WORLD_HEIGHT - (l * LEVEL_HEIGHT);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(0, lineY); ctx.lineTo(WORLD_WIDTH, lineY); ctx.stroke();
+                
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+                ctx.font = 'bold 12px monospace';
+                if (l < 7) ctx.fillText(`⚡ ENTRANDO NO NÍVEL ${l+1} ⚡`, 15, lineY - 8);
+            }
+
+            platforms.forEach(plat => {
+                ctx.fillStyle = '#2d3748';
+                ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+                ctx.strokeStyle = '#4a5568';
+                ctx.strokeRect(plat.x, plat.y, plat.width, plat.height);
+            });
+
+            collectibles.forEach(item => {
+                if (!item.active) return;
+                ctx.beginPath();
+                ctx.arc(item.x, item.y, item.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#33ff33';
+                ctx.fill();
+                ctx.fillStyle = '#000';
+                ctx.font = 'bold 9px Arial';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('+', item.x, item.y);
+            });
+
+            hazards.forEach(hz => {
+                if (!hz.active) return;
+                let currentRadius = hz.radius + Math.sin(hz.pulse) * 2;
+                ctx.beginPath();
+                ctx.arc(hz.x, hz.y, currentRadius, 0, Math.PI * 2);
+                ctx.fillStyle = '#ff3333';
+                ctx.fill();
+                ctx.fillStyle = '#000';
+                ctx.font = '10px Arial';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText('☢️', hz.x, hz.y);
+            });
+
+            particles.forEach(p => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha; ctx.fillStyle = p.color;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+            });
+
+            let pColor = getElementColor(currentAtomicNumber);
+            let pSymbol = symbols50[currentAtomicNumber - 1] || "Sn";
+
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(player.rotation);
+
+            if (player.isDischarging) {
+                ctx.beginPath();
+                ctx.arc(0, 0, player.radius * 1.6, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(0, 255, 255, 0.3)';
+                ctx.fill();
+                ctx.strokeStyle = '#00ffff';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
+
+            ctx.beginPath();
+            ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+            ctx.fillStyle = pColor;
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = '#fff';
+            ctx.stroke();
+
+            ctx.fillStyle = '#fff';
+            ctx.font = 'bold 11px Arial';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(pSymbol, 0, 0);
+
+            let orbitX = Math.cos(Date.now() * 0.02) * (player.radius + 6);
+            let orbitY = Math.sin(Date.now() * 0.02) * (player.radius + 6);
+            ctx.beginPath(); ctx.arc(orbitX, orbitY, 2, 0, Math.PI * 2);
+            ctx.fillStyle = '#00ffff'; ctx.fill();
+
+            ctx.restore();
+            ctx.restore();
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Inicialização primária do jogo
+        generateMap();
+        gameLoop();
+    </script>
+</body>
+</html>
